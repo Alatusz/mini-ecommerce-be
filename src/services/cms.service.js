@@ -1,63 +1,92 @@
 import prisma from "../config/prisma.js";
 
+const VALID_TYPES = ["text", "link", "img"];
+
 const CMS_SELECT = {
   id: true,
+  groupKey: true,
+  key: true,
   labelTh: true,
   labelEn: true,
   type: true,
   url: true,
-  sortOrder: true,
+  image: true,
   updatedAt: true,
 };
 
-export const getCmsService = async () => {
+export const getCmsService = async (groupKey) => {
   return await prisma.cms.findMany({
-    orderBy: { sortOrder: "asc" },
+    where: groupKey ? { groupKey: groupKey.trim() } : undefined,
+    orderBy: { key: "asc" },
     select: CMS_SELECT,
   });
 };
 
-export const updateCmsService = async (items) => {
-  if (!Array.isArray(items)) {
-    throw new Error("items must be an array");
+export const patchCmsService = async (key, body = {}) => {
+  const cleanKey = key?.trim().toUpperCase();
+
+  if (!cleanKey) {
+    throw new Error("key is required");
   }
 
-  const cleanItems = items.map((item, index) => {
-    const { labelTh, labelEn, type, url, sortOrder } = item || {};
-
-    if (type !== "text" && type !== "link") {
-      throw new Error(
-        `Item #${index + 1}: Invalid type. Must be "text" or "link"`,
-      );
-    }
-
-    const cleanUrl = type === "link" ? url?.trim() || null : null;
-
-    if (type === "link" && !cleanUrl) {
-      throw new Error(
-        `Item #${index + 1}: URL is required when type is "link"`,
-      );
-    }
-
-    return {
-      labelTh: labelTh?.trim() ?? "",
-      labelEn: labelEn?.trim() ?? "",
-      type,
-      url: cleanUrl,
-      sortOrder: typeof sortOrder === "number" ? sortOrder : index,
-    };
+  const existing = await prisma.cms.findUnique({
+    where: { key: cleanKey },
   });
 
-  return await prisma.$transaction(async (tx) => {
-    await tx.cms.deleteMany();
+  const nextType = body.type ?? existing?.type ?? "text";
 
-    if (cleanItems.length > 0) {
-      await tx.cms.createMany({ data: cleanItems });
+  if (!VALID_TYPES.includes(nextType)) {
+    throw new Error(`Invalid type. Must be one of: ${VALID_TYPES.join(", ")}`);
+  }
+
+  const nextGroupKey =
+    body.groupKey?.trim() || existing?.groupKey || "general";
+
+  const nextLabelTh =
+    body.labelTh !== undefined
+      ? String(body.labelTh).trim()
+      : (existing?.labelTh ?? "");
+  const nextLabelEn =
+    body.labelEn !== undefined
+      ? String(body.labelEn).trim()
+      : (existing?.labelEn ?? "");
+
+  let nextUrl = null;
+  let nextImage = null;
+
+  if (nextType === "link") {
+    const rawUrl = body.url !== undefined ? body.url : existing?.url;
+    nextUrl = rawUrl?.trim() || null;
+
+    if (!nextUrl) {
+      throw new Error('url is required when type is "link"');
     }
 
-    return await tx.cms.findMany({
-      orderBy: { sortOrder: "asc" },
-      select: CMS_SELECT,
-    });
+    if (/^javascript:/i.test(nextUrl)) {
+      throw new Error("Invalid url protocol");
+    }
+  } else if (nextType === "img") {
+    const rawImage = body.image !== undefined ? body.image : existing?.image;
+    nextImage = rawImage?.trim() || null;
+
+    if (!nextImage) {
+      throw new Error('image is required when type is "img"');
+    }
+  }
+
+  const payload = {
+    groupKey: nextGroupKey,
+    labelTh: nextLabelTh,
+    labelEn: nextLabelEn,
+    type: nextType,
+    url: nextUrl,
+    image: nextImage,
+  };
+
+  return await prisma.cms.upsert({
+    where: { key: cleanKey },
+    update: payload,
+    create: { key: cleanKey, ...payload },
+    select: CMS_SELECT,
   });
 };

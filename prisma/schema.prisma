@@ -266,18 +266,22 @@ model ShippingRate {
 enum CmsType {
   text
   link
+  img
 }
 
 model Cms {
-  id      String  @id @default(uuid())
-  labelTh String
-  labelEn String
-  type    CmsType @default(text)
-  url     String?
+  id       String  @id @default(uuid())
+  groupKey String  @default("general")
+  key      String  @unique
+  labelTh  String  @default("")
+  labelEn  String  @default("")
+  type     CmsType @default(text)
+  url      String?
+  image    String?
 
-  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([groupKey])
   @@map("cms")
 }

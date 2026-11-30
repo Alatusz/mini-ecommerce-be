@@ -1,12 +1,13 @@
-import { getCmsService, updateCmsService } from "../services/cms.service.js";
+import { getCmsService, patchCmsService } from "../services/cms.service.js";
 
 export const getCms = async (req, res) => {
   try {
-    const data = await getCmsService();
+    const { groupKey } = req.query;
+    const data = await getCmsService(groupKey);
 
     return res.status(200).json({
       success: true,
-      data: data,
+      data,
     });
   } catch (error) {
     return res.status(500).json({
@@ -16,17 +17,16 @@ export const getCms = async (req, res) => {
   }
 };
 
-export const updateCms = async (req, res) => {
+export const patchCms = async (req, res) => {
   try {
-    const items = Array.isArray(req.body) ? req.body : req.body?.items;
-    const data = await updateCmsService(items);
+    const { key } = req.params;
+    const data = await patchCmsService(key, req.body);
 
     return res.status(200).json({
       success: true,
       message: "Updated CMS successfully",
       data,
     });
-    
   } catch (error) {
     return res.status(400).json({
       success: false,
