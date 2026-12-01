@@ -1,6 +1,9 @@
 import { Router } from "express";
+import path from "path";
 import multer from "multer";
-import { upload } from "../middlewares/upload.middleware.js";
+import sharp from "sharp";
+import crypto from "crypto";
+import { upload, uploadDir } from "../middlewares/upload.middleware.js";
 import { authenticate, authorize } from "../services/auth.service.js";
 
 const router = Router();
@@ -10,7 +13,7 @@ router.post(
   authenticate,
   authorize("admin", "staff"),
   (req, res) => {
-    upload.single("image")(req, res, (err) => {
+    upload.single("image")(req, res, async (err) => {
       if (err instanceof multer.MulterError) {
         if (err.code === "LIMIT_FILE_SIZE") {
           return res.status(400).json({ error: "File size exceeds 5MB limit" });
@@ -24,16 +27,30 @@ router.post(
         return res.status(400).json({ error: "No image file provided" });
       }
 
-      // สร้าง Full URL เพื่อส่งกลับไปให้ FE นำไปบันทึก
-      const protocol = req.protocol;
-      const host = req.get("host");
-      const fileUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
+      try {
+        const filename = `image-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.webp`;
 
-      return res.status(200).json({
-        message: "Image uploaded successfully",
-        url: fileUrl,
-        filename: req.file.filename,
-      });
+        const outputPath = path.join(uploadDir, filename);
+        
+        await sharp(req.file.buffer)
+          .rotate() // หมุนภาพให้ตรงตาม EXIF ของมือถือก่อนลบ metadata
+          .resize({ width: 1600, withoutEnlargement: true })
+          .webp({ quality: 82 })
+          .toFile(outputPath);
+
+        const fileUrl = `${req.protocol}://${req.get("host")}/uploads/${filename}`;
+
+        return res.status(200).json({
+          message: "Image uploaded successfully",
+          url: fileUrl,
+          filename,
+        });
+
+      } catch {
+        return res
+          .status(400)
+          .json({ error: "Invalid or corrupted image file" });
+      }
     });
   },
 );
