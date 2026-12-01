@@ -92,16 +92,16 @@ enum ProductStatus {
 }
 
 model Product {
-  id            String        @id
-  name          String        @unique
-  slug          String        @unique
-  description   String?
-  sellPrice     Int?
-  stock         Int           @default(0)
-  images        String[]
-  status        ProductStatus @default(draft)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id          String        @id
+  name        String        @unique
+  slug        String        @unique
+  description String?
+  sellPrice   Int?
+  stock       Int           @default(0)
+  images      String[]
+  status      ProductStatus @default(draft)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   categoryId String
   categories Category @relation(fields: [categoryId], references: [id])
@@ -261,4 +261,27 @@ model ShippingRate {
 
   @@index([isActive, sortOrder])
   @@map("shipping_rates")
+}
+
+enum CmsType {
+  text
+  link
+  img
+}
+
+model Cms {
+  id       String  @id @default(uuid())
+  groupKey String  @default("general")
+  key      String  @unique
+  labelTh  String  @default("")
+  labelEn  String  @default("")
+  type     CmsType @default(text)
+  url      String?
+  image    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([groupKey])
+  @@map("cms")
 }

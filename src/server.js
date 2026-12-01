@@ -17,6 +17,7 @@ import uploadRoutes from "./routes/upload.routes.js";
 import couponRoutes from "./routes/coupon.routes.js";
 import storefrontRoutes from "./routes/storefront.routes.js";
 import shippingRateRoutes from "./routes/shippingRate.routes.js";
+import cmsRoutes from "./routes/cms.routes.js";
 
 dotenv.config();
 
@@ -60,6 +61,7 @@ app.use("/api/upload", uploadRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/shipping-rates", shippingRateRoutes);
 app.use("/api/storefront", storefrontRoutes);
+app.use("/api/cms", cmsRoutes);
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on: http://localhost:${PORT}`);
