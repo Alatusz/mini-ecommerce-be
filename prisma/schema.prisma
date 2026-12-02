@@ -43,7 +43,8 @@ model User {
 
   cart Cart?
 
-  orders Order[]
+  orders        Order[]
+  notifications Notification[]
 
   @@index([role, createdAt])
   @@map("users") // ให้ชื่อตารางใน Database เป็น "users"
@@ -284,4 +285,32 @@ model Cms {
 
   @@index([groupKey])
   @@map("cms")
+}
+
+enum NotificationType {
+  new_order
+  order_status
+  cancelled_order
+  low_stock
+  out_of_stock
+  export_csv
+  export_excel
+}
+
+model Notification {
+  id      String           @id @default(uuid())
+  title   String
+  message String
+  type    NotificationType
+  isRead  Boolean          @default(false)
+  link    String?
+
+  userId     String?
+  user       User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetRole Role    @default(admin)
+
+  createdAt DateTime @default(now())
+
+  @@index([targetRole, isRead, createdAt])
+  @@map("notifications")
 }

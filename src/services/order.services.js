@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import prisma from "../config/prisma.js";
 import { buildUtcDateRange } from "../utils/dateRange.js";
+import { createNotificationService } from "./notification.services.js";
 
 const VALID_PAYMENT_METHODS = ["cod", "credit_card", "promptpay"];
 const VALID_ORDER_STATUSES = [
@@ -264,6 +265,14 @@ export const createOrderService = async (
     });
 
     return createdOrder;
+  });
+
+  await createNotificationService({
+    type: "new_order",
+    title: "New order received",
+    message: `Order #${newOrder.id} · ฿${newOrder.totalAmount}`,
+    link: `/dashboard/order/edit/${newOrder.id}`,
+    targetRole: "admin",
   });
 
   return newOrder;
