@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import prisma from "../config/prisma.js";
 import { buildUtcDateRange } from "../utils/dateRange.js";
+import { createNotificationService } from "./notification.services.js";
 
 const VALID_PAYMENT_METHODS = ["cod", "credit_card", "promptpay"];
 const VALID_ORDER_STATUSES = [
@@ -111,6 +112,8 @@ export const createOrderService = async (
     };
   });
 
+  const stockAlerts = [];
+
   // ทำงานใน Transaction เพื่อความปลอดภัยของข้อมูลและป้องกัน Race Condition
   const newOrder = await prisma.$transaction(async (tx) => {
     for (const item of cart.items) {
@@ -132,14 +135,19 @@ export const createOrderService = async (
       }
 
       // สั่งตัดสต็อกสินค้า
-      await tx.product.update({
+      const updatedProduct = await tx.product.update({
         where: { id: item.productId },
         data: {
           stock: {
             decrement: item.quantity,
           },
         },
+        select: { id: true, name: true, stock: true },
       });
+
+      if (updatedProduct.stock <= 5) {
+        stockAlerts.push(updatedProduct);
+      }
     }
 
     let shippingSnapshot = {
@@ -266,6 +274,27 @@ export const createOrderService = async (
     return createdOrder;
   });
 
+  await createNotificationService({
+    type: "new_order",
+    title: "New order received",
+    message: `Order #${newOrder.id} · ฿${newOrder.totalAmount}`,
+    link: `/dashboard/order/edit/${newOrder.id}`,
+    targetRole: "admin",
+  });
+
+  for (const prod of stockAlerts) {
+    const isOut = prod.stock <= 0;
+    await createNotificationService({
+      type: isOut ? "out_of_stock" : "low_stock",
+      title: isOut ? "Out of stock" : "Low stock alert",
+      message: isOut
+        ? `${prod.name} is now out of stock`
+        : `${prod.name} has only ${prod.stock} left`,
+      link: `/dashboard/product/edit/${prod.id}`,
+      targetRole: "admin",
+    });
+  }
+
   return newOrder;
 };
 
@@ -384,6 +413,14 @@ export const cancelOrderService = async (userId, orderId) => {
         items: true,
       },
     });
+  });
+
+  await createNotificationService({
+    type: "cancelled_order",
+    title: "Order cancelled",
+    message: `Order #${cancelledOrder.id} was cancelled by customer`,
+    link: `/dashboard/order/edit/${cancelledOrder.id}`,
+    targetRole: "admin",
   });
 
   return cancelledOrder;
@@ -540,38 +577,48 @@ export const updateOrderStatusService = async (orderId, { status }) => {
   );
 
   // หากเปลี่ยนสถานะเป็น cancelled ให้คืนสต็อกสินค้ากลับเข้าคลังด้วย
-  if (status === "cancelled") {
-    return await prisma.$transaction(async (tx) => {
-      for (const item of order.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { increment: item.quantity } },
+  const updatedOrder =
+    status === "cancelled"
+      ? await prisma.$transaction(async (tx) => {
+          for (const item of order.items) {
+            await tx.product.update({
+              where: { id: item.productId },
+              data: { stock: { increment: item.quantity } },
+            });
+          }
+
+          return await tx.order.update({
+            where: { id: orderId },
+            data: {
+              status,
+              paymentStatus: nextPaymentStatus,
+            },
+            include: {
+              items: true,
+            },
+          });
+        })
+      : await prisma.order.update({
+          where: { id: orderId },
+          data: {
+            status,
+            paymentStatus: nextPaymentStatus,
+          },
+          include: {
+            items: true,
+          },
         });
-      }
 
-      return await tx.order.update({
-        where: { id: orderId },
-        data: {
-          status,
-          paymentStatus: nextPaymentStatus,
-        },
-        include: {
-          items: true,
-        },
-      });
-    });
-  }
-
-  return await prisma.order.update({
-    where: { id: orderId },
-    data: {
-      status,
-      paymentStatus: nextPaymentStatus,
-    },
-    include: {
-      items: true,
-    },
+  await createNotificationService({
+    type: "order_status",
+    title: `Order ${status}`,
+    message: `Your order #${updatedOrder.id} is now ${status}`,
+    link: "/my-orders",
+    userId: updatedOrder.userId,
+    targetRole: "customer",
   });
+
+  return updatedOrder;
 };
 
 export const rateOrderItemService = async (
