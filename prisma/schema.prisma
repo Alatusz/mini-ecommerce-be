@@ -45,6 +45,7 @@ model User {
 
   orders        Order[]
   notifications Notification[]
+  activityLogs  ActivityLog[]
 
   @@index([role, createdAt])
   @@map("users") // ให้ชื่อตารางใน Database เป็น "users"
@@ -313,4 +314,37 @@ model Notification {
 
   @@index([targetRole, isRead, createdAt])
   @@map("notifications")
+}
+
+enum ActivityAction {
+  create
+  update
+  delete
+  status_change
+}
+
+enum ActivityEntity {
+  order
+  product
+  category
+  coupon
+  user
+  cms
+  shipping_rate
+}
+
+model ActivityLog {
+  id        String         @id @default(uuid())
+  actorId   String
+  actor     User           @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  action    ActivityAction
+  entity    ActivityEntity
+  entityId  String
+  summary   String
+  changes   Json?
+  createdAt DateTime       @default(now())
+
+  @@index([entity, action, createdAt])
+  @@index([actorId, createdAt])
+  @@map("activity_logs")
 }
