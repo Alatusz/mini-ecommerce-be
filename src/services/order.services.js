@@ -2,6 +2,10 @@ import crypto from "crypto";
 import prisma from "../config/prisma.js";
 import { buildUtcDateRange } from "../utils/dateRange.js";
 import { createNotificationService } from "./notification.services.js";
+import {
+  buildFieldDiff,
+  createActivityLogService,
+} from "./activityLog.services.js";
 
 const VALID_PAYMENT_METHODS = ["cod", "credit_card", "promptpay"];
 const VALID_ORDER_STATUSES = [
@@ -538,7 +542,11 @@ export const getAllOrdersService = async ({
 /**
  * 6. ADMIN: อัปเดตสถานะคำสั่งซื้อ (คำนวณ paymentStatus ให้สอดคล้องอัตโนมัติ)
  */
-export const updateOrderStatusService = async (orderId, { status }) => {
+export const updateOrderStatusService = async (
+  orderId,
+  { status },
+  actorId,
+) => {
   if (!status) {
     throw new Error("Order status is required");
   }
@@ -616,6 +624,19 @@ export const updateOrderStatusService = async (orderId, { status }) => {
     link: "/my-orders",
     userId: updatedOrder.userId,
     targetRole: "customer",
+  });
+
+  const changes = buildFieldDiff(order, updatedOrder, [
+    "status",
+    "paymentStatus",
+  ]);
+  await createActivityLogService({
+    actorId,
+    action: "status_change",
+    entity: "order",
+    entityId: updatedOrder.id,
+    summary: `Changed order #${updatedOrder.id} status from ${order.status} to ${updatedOrder.status}`,
+    changes,
   });
 
   return updatedOrder;

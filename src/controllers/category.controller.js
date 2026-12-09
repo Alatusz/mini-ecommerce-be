@@ -22,12 +22,15 @@ export const createCategory = async (req, res) => {
       });
     }
 
-    const category = await createCategoryService({
-      name,
-      slug,
-      image,
-      status,
-    });
+    const category = await createCategoryService(
+      {
+        name,
+        slug,
+        image,
+        status,
+      },
+      req.user?.id,
+    );
 
     return res.status(201).json({
       success: true,
@@ -104,12 +107,16 @@ export const updateCategory = async (req, res) => {
     const { id } = req.params;
     const { name, slug, image, status } = req.body;
 
-    const updated = await updateCategoryService(id, {
-      name,
-      slug,
-      image,
-      status,
-    });
+    const updated = await updateCategoryService(
+      id,
+      {
+        name,
+        slug,
+        image,
+        status,
+      },
+      req.user?.id,
+    );
 
     return res.status(200).json({
       success: true,
@@ -132,7 +139,7 @@ export const deleteCategory = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const result = await deleteCategoryService(id);
+    const result = await deleteCategoryService(id, req.user?.id);
 
     return res.status(200).json({
       success: true,
@@ -162,7 +169,7 @@ export const patchCategoryStatus = async (req, res) => {
       });
     }
 
-    const updated = await patchCategoryStatusService(id, status);
+    const updated = await patchCategoryStatusService(id, status, req.user?.id);
 
     return res.status(200).json({
       success: true,

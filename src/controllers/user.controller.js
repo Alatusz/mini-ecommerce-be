@@ -127,7 +127,7 @@ export const getUserById = async (req, res) => {
 
 export const createUser = async (req, res) => {
   try {
-    const user = await createUserService(req.body);
+    const user = await createUserService(req.body, req.user?.id);
     return res.status(201).json({
       success: true,
       message: "User created successfully",
@@ -143,7 +143,7 @@ export const createUser = async (req, res) => {
 
 export const updateUser = async (req, res) => {
   try {
-    const user = await updateUserService(req.params.id, req.body);
+    const user = await updateUserService(req.params.id, req.body, req.user?.id);
     return res.status(200).json({
       success: true,
       message: "User updated successfully",
@@ -160,7 +160,7 @@ export const updateUser = async (req, res) => {
 
 export const deleteUser = async (req, res) => {
   try {
-    await deleteUserService(req.params.id);
+    await deleteUserService(req.params.id, req.user?.id);
     return res.status(200).json({
       success: true,
       message: "User deleted successfully",
@@ -176,7 +176,11 @@ export const deleteUser = async (req, res) => {
 
 export const patchUserStatus = async (req, res) => {
   try {
-    const user = await patchUserStatusService(req.params.id, req.body.status);
+    const user = await patchUserStatusService(
+      req.params.id,
+      req.body.status,
+      req.user?.id,
+    );
     return res.status(200).json({
       success: true,
       message: "User status updated successfully",

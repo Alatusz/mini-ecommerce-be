@@ -44,7 +44,7 @@ export const getCouponById = async (req, res) => {
 
 export const createCoupon = async (req, res) => {
   try {
-    const coupon = await createCouponService(req.body);
+    const coupon = await createCouponService(req.body, req.user?.id);
     return res.status(201).json({
       success: true,
       message: "Coupon created successfully",
@@ -60,7 +60,11 @@ export const createCoupon = async (req, res) => {
 
 export const updateCoupon = async (req, res) => {
   try {
-    const coupon = await updateCouponService(req.params.id, req.body);
+    const coupon = await updateCouponService(
+      req.params.id,
+      req.body,
+      req.user?.id,
+    );
     return res.status(200).json({
       success: true,
       message: "Coupon updated successfully",
@@ -80,6 +84,7 @@ export const patchCouponStatus = async (req, res) => {
     const coupon = await patchCouponStatusService(
       req.params.id,
       req.body.status,
+      req.user?.id,
     );
     return res.status(200).json({
       success: true,
@@ -97,7 +102,7 @@ export const patchCouponStatus = async (req, res) => {
 
 export const deleteCoupon = async (req, res) => {
   try {
-    await deleteCouponService(req.params.id);
+    await deleteCouponService(req.params.id, req.user?.id);
     return res.status(200).json({
       success: true,
       message: "Coupon deleted successfully",

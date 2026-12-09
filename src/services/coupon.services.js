@@ -1,4 +1,8 @@
 import prisma from "../config/prisma.js";
+import {
+  buildFieldDiff,
+  createActivityLogService,
+} from "./activityLog.services.js";
 
 const parseCsvList = (val) =>
   Array.isArray(val)
@@ -78,24 +82,27 @@ export const getCouponByIdService = async (id) => {
   return coupon;
 };
 
-export const createCouponService = async ({
-  code,
-  description,
-  discountType = "percent",
-  discountValue,
-  minSpend = 0,
-  usageLimit = null,
-  startDate,
-  expiredDate,
-  status = "active",
-}) => {
+export const createCouponService = async (
+  {
+    code,
+    description,
+    discountType = "percent",
+    discountValue,
+    minSpend = 0,
+    usageLimit = null,
+    startDate,
+    expiredDate,
+    status = "active",
+  },
+  actorId,
+) => {
   const normalizedCode = code.trim().toUpperCase();
   const existing = await prisma.coupon.findUnique({
     where: { code: normalizedCode },
   });
   if (existing) throw new Error("Coupon code already exists");
 
-  return prisma.coupon.create({
+  const coupon = await prisma.coupon.create({
     data: {
       code: normalizedCode,
       description: description || null,
@@ -108,13 +115,23 @@ export const createCouponService = async ({
       status,
     },
   });
+
+  await createActivityLogService({
+    actorId,
+    action: "create",
+    entity: "coupon",
+    entityId: coupon.id,
+    summary: `Created coupon "${coupon.code}"`,
+  });
+
+  return coupon;
 };
 
-export const updateCouponService = async (id, data) => {
+export const updateCouponService = async (id, data, actorId) => {
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing) throw new Error("Coupon not found");
 
-  return prisma.coupon.update({
+  const updated = await prisma.coupon.update({
     where: { id },
     data: {
       ...(data.code !== undefined && { code: data.code.trim().toUpperCase() }),
@@ -138,25 +155,68 @@ export const updateCouponService = async (id, data) => {
       ...(data.status !== undefined && { status: data.status }),
     },
   });
+
+  const changes = buildFieldDiff(existing, updated, [
+    "code",
+    "description",
+    "discountType",
+    "discountValue",
+    "minSpend",
+    "usageLimit",
+    "startDate",
+    "expiredDate",
+    "status",
+  ]);
+  await createActivityLogService({
+    actorId,
+    action: "update",
+    entity: "coupon",
+    entityId: updated.id,
+    summary: `Updated coupon "${updated.code}"`,
+    changes,
+  });
+
+  return updated;
 };
 
-export const patchCouponStatusService = async (id, status) => {
+export const patchCouponStatusService = async (id, status, actorId) => {
   if (!["active", "scheduled", "expired", "disabled"].includes(status)) {
     throw new Error("Invalid status");
   }
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing) throw new Error("Coupon not found");
 
-  return prisma.coupon.update({
+  const updated = await prisma.coupon.update({
     where: { id },
     data: { status },
   });
+
+  const changes = buildFieldDiff(existing, updated, ["status"]);
+  await createActivityLogService({
+    actorId,
+    action: "status_change",
+    entity: "coupon",
+    entityId: updated.id,
+    summary: `Changed coupon "${updated.code}" status from ${existing.status} to ${updated.status}`,
+    changes,
+  });
+
+  return updated;
 };
 
-export const deleteCouponService = async (id) => {
+export const deleteCouponService = async (id, actorId) => {
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing) throw new Error("Coupon not found");
   await prisma.coupon.delete({ where: { id } });
+
+  await createActivityLogService({
+    actorId,
+    action: "delete",
+    entity: "coupon",
+    entityId: existing.id,
+    summary: `Deleted coupon "${existing.code}"`,
+  });
+
   return { id };
 };
 

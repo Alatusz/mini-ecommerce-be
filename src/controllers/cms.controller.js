@@ -20,7 +20,7 @@ export const getCms = async (req, res) => {
 export const patchCms = async (req, res) => {
   try {
     const { key } = req.params;
-    const data = await patchCmsService(key, req.body);
+    const data = await patchCmsService(key, req.body, req.user?.id);
 
     return res.status(200).json({
       success: true,
