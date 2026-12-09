@@ -1,5 +1,9 @@
 import crypto from "crypto";
 import prisma from "../config/prisma.js";
+import {
+  buildFieldDiff,
+  createActivityLogService,
+} from "./activityLog.services.js";
 
 /**
  * ฟังก์ชันสร้าง Slug อัตโนมัติจากชื่อ (รองรับทั้งภาษาไทยและอังกฤษ)
@@ -20,7 +24,10 @@ export const slugify = (text) => {
 /**
  * 1. สร้างหมวดหมู่ใหม่ (Create Category)
  */
-export const createCategoryService = async ({ name, slug, image, status }) => {
+export const createCategoryService = async (
+  { name, slug, image, status },
+  actorId,
+) => {
   const cleanName = name.trim();
   // ถ้ามี slug ส่งมาใช้ค่านั้น ถ้าไม่มีให้ Backend generate ให้จาก name
   const finalSlug = slug?.trim() ? slugify(slug) : slugify(cleanName);
@@ -55,6 +62,14 @@ export const createCategoryService = async ({ name, slug, image, status }) => {
       image: image || null,
       status: status || "draft",
     },
+  });
+
+  await createActivityLogService({
+    actorId,
+    action: "create",
+    entity: "category",
+    entityId: newCategory.id,
+    summary: `Created category "${newCategory.name}"`,
   });
 
   return newCategory;
@@ -176,6 +191,7 @@ export const getCategoryByIdService = async (idOrSlug) => {
 export const updateCategoryService = async (
   id,
   { name, slug, image, status },
+  actorId,
 ) => {
   // ตรวจสอบว่ามีหมวดหมู่นี้อยู่จริงหรือไม่
   const category = await prisma.category.findUnique({
@@ -271,13 +287,28 @@ export const updateCategoryService = async (
     data: updateData,
   });
 
+  const changes = buildFieldDiff(category, updatedCategory, [
+    "name",
+    "slug",
+    "image",
+    "status",
+  ]);
+  await createActivityLogService({
+    actorId,
+    action: "update",
+    entity: "category",
+    entityId: updatedCategory.id,
+    summary: `Updated category "${updatedCategory.name}"`,
+    changes,
+  });
+
   return updatedCategory;
 };
 
 /**
  * 5. ลบหมวดหมู่ (Delete Category)
  */
-export const deleteCategoryService = async (id) => {
+export const deleteCategoryService = async (id, actorId) => {
   const category = await prisma.category.findUnique({
     where: { id },
   });
@@ -300,13 +331,21 @@ export const deleteCategoryService = async (id) => {
     where: { id },
   });
 
+  await createActivityLogService({
+    actorId,
+    action: "delete",
+    entity: "category",
+    entityId: category.id,
+    summary: `Deleted category "${category.name}"`,
+  });
+
   return { message: "Category deleted successfully" };
 };
 
 /**
  * 6. อัปเดตเฉพาะสถานะของหมวดหมู่ (Patch Category Status)
  */
-export const patchCategoryStatusService = async (id, status) => {
+export const patchCategoryStatusService = async (id, status, actorId) => {
   const allowedStatuses = ["active", "archived", "draft"];
   if (!allowedStatuses.includes(status)) {
     throw new Error(
@@ -339,6 +378,16 @@ export const patchCategoryStatusService = async (id, status) => {
   const updatedCategory = await prisma.category.update({
     where: { id },
     data: { status },
+  });
+
+  const changes = buildFieldDiff(category, updatedCategory, ["status"]);
+  await createActivityLogService({
+    actorId,
+    action: "status_change",
+    entity: "category",
+    entityId: updatedCategory.id,
+    summary: `Changed category "${updatedCategory.name}" status from ${category.status} to ${updatedCategory.status}`,
+    changes,
   });
 
   return updatedCategory;

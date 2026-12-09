@@ -172,7 +172,11 @@ export const updateOrderStatus = async (req, res) => {
     const orderId = req.params.id;
     const { status } = req.body;
 
-    const order = await updateOrderStatusService(orderId, { status });
+    const order = await updateOrderStatusService(
+      orderId,
+      { status },
+      req.user?.id,
+    );
 
     return res.status(200).json({
       success: true,

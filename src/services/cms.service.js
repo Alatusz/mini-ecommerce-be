@@ -1,4 +1,8 @@
 import prisma from "../config/prisma.js";
+import {
+  buildFieldDiff,
+  createActivityLogService,
+} from "./activityLog.services.js";
 
 const VALID_TYPES = ["text", "link", "img"];
 
@@ -22,7 +26,7 @@ export const getCmsService = async (groupKey) => {
   });
 };
 
-export const patchCmsService = async (key, body = {}) => {
+export const patchCmsService = async (key, body = {}, actorId) => {
   const cleanKey = key?.trim().toUpperCase();
 
   if (!cleanKey) {
@@ -83,10 +87,34 @@ export const patchCmsService = async (key, body = {}) => {
     image: nextImage,
   };
 
-  return await prisma.cms.upsert({
+  const updated = await prisma.cms.upsert({
     where: { key: cleanKey },
     update: payload,
     create: { key: cleanKey, ...payload },
     select: CMS_SELECT,
   });
+
+  const changes = existing
+    ? buildFieldDiff(existing, updated, [
+        "groupKey",
+        "labelTh",
+        "labelEn",
+        "type",
+        "url",
+        "image",
+      ])
+    : null;
+
+  await createActivityLogService({
+    actorId,
+    action: existing ? "update" : "create",
+    entity: "cms",
+    entityId: updated.id,
+    summary: existing
+      ? `Updated CMS "${updated.key}"`
+      : `Created CMS "${updated.key}"`,
+    changes,
+  });
+
+  return updated;
 };

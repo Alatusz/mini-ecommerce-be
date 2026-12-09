@@ -1,5 +1,9 @@
 import prisma from "../config/prisma.js";
 import bcrypt from "bcryptjs";
+import {
+  buildFieldDiff,
+  createActivityLogService,
+} from "./activityLog.services.js";
 
 export const getProfileService = async (userId) => {
   const user = await prisma.user.findUnique({
@@ -195,15 +199,18 @@ export const getUserByIdService = async (id) => {
   };
 };
 
-export const createUserService = async ({
-  email,
-  password,
-  role = "customer",
-  firstName,
-  lastName,
-  phone,
-  bio,
-}) => {
+export const createUserService = async (
+  {
+    email,
+    password,
+    role = "customer",
+    firstName,
+    lastName,
+    phone,
+    bio,
+  },
+  actorId,
+) => {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new Error("Email already exists");
@@ -211,7 +218,7 @@ export const createUserService = async ({
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  return prisma.user.create({
+  const created = await prisma.user.create({
     data: {
       email,
       password: hashedPassword,
@@ -223,11 +230,22 @@ export const createUserService = async ({
     },
     select: USER_SELECT,
   });
+
+  await createActivityLogService({
+    actorId,
+    action: "create",
+    entity: "user",
+    entityId: created.id,
+    summary: `Created user "${created.email}" (${created.role})`,
+  });
+
+  return created;
 };
 
 export const updateUserService = async (
   id,
-  { email, password, role, firstName, lastName, phone, bio }
+  { email, password, role, firstName, lastName, phone, bio },
+  actorId,
 ) => {
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) {
@@ -247,24 +265,52 @@ export const updateUserService = async (
     updateData.password = await bcrypt.hash(password, 10);
   }
 
-  return prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id },
     data: updateData,
     select: USER_SELECT,
   });
+
+  const changes = buildFieldDiff(existing, updated, [
+    "email",
+    "role",
+    "firstName",
+    "lastName",
+    "phone",
+    "bio",
+  ]);
+  await createActivityLogService({
+    actorId,
+    action: "update",
+    entity: "user",
+    entityId: updated.id,
+    summary: `Updated user "${updated.email}"`,
+    changes,
+  });
+
+  return updated;
 };
 
-export const deleteUserService = async (id) => {
+export const deleteUserService = async (id, actorId) => {
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) {
     throw new Error("User not found");
   }
 
   await prisma.user.delete({ where: { id } });
+
+  await createActivityLogService({
+    actorId,
+    action: "delete",
+    entity: "user",
+    entityId: existing.id,
+    summary: `Deleted user "${existing.email}"`,
+  });
+
   return { id };
 };
 
-export const patchUserStatusService = async (id, status) => {
+export const patchUserStatusService = async (id, status, actorId) => {
   const validStatuses = ["active", "inactive", "suspended"];
   if (!validStatuses.includes(status)) {
     throw new Error("Invalid status");
@@ -275,9 +321,21 @@ export const patchUserStatusService = async (id, status) => {
     throw new Error("User not found");
   }
 
-  return prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id },
     data: { status },
     select: USER_SELECT,
   });
+
+  const changes = buildFieldDiff(existing, updated, ["status"]);
+  await createActivityLogService({
+    actorId,
+    action: "status_change",
+    entity: "user",
+    entityId: updated.id,
+    summary: `Changed user "${updated.email}" status from ${existing.status} to ${updated.status}`,
+    changes,
+  });
+
+  return updated;
 };

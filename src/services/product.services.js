@@ -1,5 +1,9 @@
 import crypto from "crypto";
 import prisma from "../config/prisma.js";
+import {
+  buildFieldDiff,
+  createActivityLogService,
+} from "./activityLog.services.js";
 
 export const slugify = (text) => {
   return text
@@ -328,16 +332,19 @@ export const getProductByIdService = async (id) => {
     updatedAt: product.updatedAt,
   };
 };
-export const createProductService = async ({
-  name,
-  slug,
-  description,
-  sellPrice,
-  stock,
-  images,
-  status,
-  categoryId,
-}) => {
+export const createProductService = async (
+  {
+    name,
+    slug,
+    description,
+    sellPrice,
+    stock,
+    images,
+    status,
+    categoryId,
+  },
+  actorId,
+) => {
   const cleanName = name.trim();
 
   const finalSlug = slug?.trim() ? slugify(slug) : slugify(cleanName);
@@ -384,6 +391,14 @@ export const createProductService = async ({
     },
   });
 
+  await createActivityLogService({
+    actorId,
+    action: "create",
+    entity: "product",
+    entityId: newProduct.id,
+    summary: `Created product "${newProduct.name}"`,
+  });
+
   return newProduct;
 };
 export const updateProductService = async (
@@ -398,6 +413,7 @@ export const updateProductService = async (
     status,
     categoryId,
   },
+  actorId,
 ) => {
   const product = await prisma.product.findUnique({
     where: { id },
@@ -480,9 +496,28 @@ export const updateProductService = async (
     data: updateData,
   });
 
+  const changes = buildFieldDiff(product, updateProduct, [
+    "name",
+    "slug",
+    "description",
+    "sellPrice",
+    "stock",
+    "images",
+    "status",
+    "categoryId",
+  ]);
+  await createActivityLogService({
+    actorId,
+    action: "update",
+    entity: "product",
+    entityId: updateProduct.id,
+    summary: `Updated product "${updateProduct.name}"`,
+    changes,
+  });
+
   return updateProduct;
 };
-export const deleteProductService = async (id) => {
+export const deleteProductService = async (id, actorId) => {
   const product = await prisma.product.findUnique({
     where: { id },
     include: {
@@ -517,12 +552,20 @@ export const deleteProductService = async (id) => {
     });
   });
 
+  await createActivityLogService({
+    actorId,
+    action: "delete",
+    entity: "product",
+    entityId: product.id,
+    summary: `Deleted product "${product.name}"`,
+  });
+
   return { message: "Product deleted successfully" };
 };
 
 const VALID_PRODUCT_STATUSES = ["draft", "published", "archived"];
 
-export const patchProductStatusService = async (id, status) => {
+export const patchProductStatusService = async (id, status, actorId) => {
   if (!status || !VALID_PRODUCT_STATUSES.includes(status)) {
     throw new Error(
       `Invalid status. Must be one of: ${VALID_PRODUCT_STATUSES.join(", ")}`,
@@ -557,7 +600,7 @@ export const patchProductStatusService = async (id, status) => {
     }
   }
 
-  return prisma.product.update({
+  const updated = await prisma.product.update({
     where: { id },
     data: { status },
     select: {
@@ -566,4 +609,16 @@ export const patchProductStatusService = async (id, status) => {
       status: true,
     },
   });
+
+  const changes = buildFieldDiff(product, updated, ["status"]);
+  await createActivityLogService({
+    actorId,
+    action: "status_change",
+    entity: "product",
+    entityId: updated.id,
+    summary: `Changed product "${updated.name}" status from ${product.status} to ${updated.status}`,
+    changes,
+  });
+
+  return updated;
 };

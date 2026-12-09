@@ -39,16 +39,19 @@ export const createProduct = async (req, res) => {
         .json({ success: false, message: "Category ID is required" });
     }
 
-    const product = await createProductService({
-      name,
-      slug,
-      description,
-      sellPrice: Number(sellPrice),
-      stock: stock !== undefined ? Number(stock) : 0,
-      images,
-      status,
-      categoryId: finalCategoryId,
-    });
+    const product = await createProductService(
+      {
+        name,
+        slug,
+        description,
+        sellPrice: Number(sellPrice),
+        stock: stock !== undefined ? Number(stock) : 0,
+        images,
+        status,
+        categoryId: finalCategoryId,
+      },
+      req.user?.id,
+    );
 
     return res.status(201).json({
       success: true,
@@ -77,16 +80,20 @@ export const updateProduct = async (req, res) => {
       category,
     } = req.body;
 
-    const updated = await updateProductService(id, {
-      name,
-      slug,
-      description,
-      sellPrice,
-      stock,
-      images,
-      status,
-      categoryId: categoryId || category,
-    });
+    const updated = await updateProductService(
+      id,
+      {
+        name,
+        slug,
+        description,
+        sellPrice,
+        stock,
+        images,
+        status,
+        categoryId: categoryId || category,
+      },
+      req.user?.id,
+    );
 
     return res.status(200).json({
       success: true,
@@ -105,7 +112,7 @@ export const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const result = await deleteProductService(id);
+    const result = await deleteProductService(id, req.user?.id);
 
     return res.status(200).json({
       success: true,
@@ -192,7 +199,7 @@ export const patchProductStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
 
-    const updated = await patchProductStatusService(id, status);
+    const updated = await patchProductStatusService(id, status, req.user?.id);
 
     return res.status(200).json({
       success: true,
