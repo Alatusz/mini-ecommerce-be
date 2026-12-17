@@ -5,6 +5,7 @@ import sharp from "sharp";
 import crypto from "crypto";
 import { upload, uploadDir } from "../middlewares/upload.middleware.js";
 import { authenticate, authorize } from "../services/auth.service.js";
+import { uploadLimiter } from "../middlewares/rateLimit.middleware.js";
 
 const router = Router();
 
@@ -12,6 +13,7 @@ router.post(
   "/single",
   authenticate,
   authorize("admin", "staff"),
+  uploadLimiter,
   (req, res) => {
     upload.single("image")(req, res, async (err) => {
       if (err instanceof multer.MulterError) {
@@ -31,7 +33,7 @@ router.post(
         const filename = `image-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.webp`;
 
         const outputPath = path.join(uploadDir, filename);
-        
+
         await sharp(req.file.buffer)
           .rotate() // หมุนภาพให้ตรงตาม EXIF ของมือถือก่อนลบ metadata
           .resize({ width: 1600, withoutEnlargement: true })
@@ -45,7 +47,6 @@ router.post(
           url: fileUrl,
           filename,
         });
-
       } catch {
         return res
           .status(400)

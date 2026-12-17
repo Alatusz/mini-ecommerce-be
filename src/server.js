@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
 import path from "path";
+import { apiLimiter } from "./middlewares/rateLimit.middleware.js";
 
 // Router
 import authRoutes from "./routes/auth.routes.js";
@@ -24,6 +25,7 @@ import activityLogRoutes from "./routes/activityLog.routes.js";
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 // MIDDLEWARE
@@ -49,6 +51,10 @@ app.get("/api/health", (req, res) => {
     message: "Server is running perfectly!",
   });
 });
+
+
+// Rate Limiter
+app.use("/api", apiLimiter);
 
 // Routes
 app.use("/api/auth", authRoutes);
